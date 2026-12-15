@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집 냉장고</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1f2328; --muted: #6b7280; --line: #e5e7eb;
+    --primary: #2563eb; --primary-weak: #eff4ff;
+    --ok: #16a34a; --ok-bg: #e9f8ee;
+    --soon: #ea7a0c; --soon-bg: #fff3e6;
+    --today: #dc2626; --today-bg: #fdecec;
+    --over: #b91c1c; --over-bg: #fbe3e3;
+    --none: #6b7280; --none-bg: #f0f1f3;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    font-size: 15px; line-height: 1.5; }
+  .app { max-width: 720px; margin: 0 auto; min-height: 100vh; padding-bottom: 84px; }
+  header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 16px 16px 8px; display: flex; align-items: center; gap: 8px; }
+  header.top h1 { font-size: 20px; margin: 0; flex: 1; }
+  .back { border: 0; background: none; font-size: 15px; color: var(--primary); cursor: pointer; padding: 4px 0; }
+  main { padding: 0 16px 16px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; border: 1px solid var(--line); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+  .stat .label { font-size: 13px; color: var(--muted); }
+  .stat .num { font-size: 26px; font-weight: 700; }
+  .stat.soon .num { color: var(--soon); }
+  .stat.over .num { color: var(--over); }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: #fff; color: var(--text);
+    border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.danger { color: var(--today); border-color: #f3c4c4; }
+  .btn.block { width: 100%; }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:last-child { border-bottom: 0; }
+  .item .main { flex: 1; min-width: 0; }
+  .item .name { font-weight: 600; }
+  .item .meta { font-size: 13px; color: var(--muted); }
+  .item.zero .name { color: var(--muted); text-decoration: line-through; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .b-ok { color: var(--ok); background: var(--ok-bg); }
+  .b-soon { color: var(--soon); background: var(--soon-bg); }
+  .b-today { color: var(--today); background: var(--today-bg); }
+  .b-over { color: var(--over); background: var(--over-bg); }
+  .b-none { color: var(--none); background: var(--none-bg); }
+  .b-zero { color: #fff; background: #9ca3af; }
+  .toolbar { display: grid; gap: 8px; margin-bottom: 12px; }
+  .toolbar .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  @media (min-width: 600px) { .toolbar .row { grid-template-columns: repeat(4, 1fr); } }
+  input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--primary-weak); border-color: var(--primary); }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+  label.chk input { width: auto; }
+  .field { margin-bottom: 14px; }
+  .field > label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 14px; }
+  .field .req { color: var(--today); }
+  .field .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .field .err { font-size: 13px; color: var(--today); margin-top: 4px; }
+  .field.invalid input, .field.invalid select { border-color: var(--today); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .empty { text-align: center; padding: 28px 12px; color: var(--muted); }
+  .empty p { margin: 0 0 12px; }
+  .detail-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .detail-row:last-child { border-bottom: 0; }
+  .detail-row span:first-child { color: var(--muted); }
+  .use-row { display: flex; gap: 8px; }
+  .use-row input { flex: 1; }
+  .notice { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .actions { display: flex; gap: 8px; }
+  .actions .btn { flex: 1; }
+  .shop-item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .shop-item:last-child { border-bottom: 0; }
+  .shop-item input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+  .shop-item .main { flex: 1; min-width: 0; }
+  .shop-item.done .name { text-decoration: line-through; color: var(--muted); }
+  .shop-add { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 6px; }
+  @media (max-width: 480px) { .shop-add { grid-template-columns: 1fr 1fr; } .shop-add .name-in { grid-column: 1 / -1; } .shop-add .btn { grid-column: 1 / -1; } }
+  nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); z-index: 10; }
+  nav.tabs .inner { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); }
+  nav.tabs a { text-align: center; padding: 12px 0 16px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; }
+  nav.tabs a.active { color: var(--primary); }
+  .fab { position: fixed; right: max(16px, calc(50% - 344px)); bottom: 84px; z-index: 9; border-radius: 999px; padding: 14px 18px; box-shadow: 0 4px 12px rgba(37,99,235,.3); }
+  dialog { border: 0; border-radius: var(--radius); padding: 20px; width: min(360px, 90vw); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog p { margin: 0 0 16px; }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top" id="header"></header>
+  <main id="view"></main>
+</div>
+<nav class="tabs" aria-label="주요 메뉴">
+  <div class="inner">
+    <a href="#/home" data-tab="home">홈</a>
+    <a href="#/fridge" data-tab="fridge">냉장고</a>
+    <a href="#/shopping" data-tab="shopping">장보기</a>
+  </div>
+</nav>
+<dialog id="confirmDlg">
+  <p id="confirmMsg"></p>
+  <div class="actions">
+    <button class="btn" id="confirmNo" type="button">취소</button>
+    <button class="btn primary" id="confirmYes" type="button">확인</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ===== 상수 ===== */
+const CATEGORIES = ['채소·과일', '육류', '수산물', '유제품·달걀', '가공식품', '기타'];
+const UNITS = ['개', 'g', 'kg', 'mL', 'L', '팩', '기타'];
+const LOCATIONS = ['냉장', '냉동', '실온'];
+const STATUS = {
+  ok:    { label: '정상',   cls: 'b-ok' },
+  soon:  { label: '임박',   cls: 'b-soon' },
+  today: { label: '당일',   cls: 'b-today' },
+  over:  { label: '경과',   cls: 'b-over' },
+  none:  { label: '미등록', cls: 'b-none' },
+};
+const KEY_ITEMS = 'fridge.items.v1';
+const KEY_SHOP = 'fridge.shopping.v1';
+
+/* ===== 저장소 (NFR-02) ===== */
+function load(key) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function save(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); }
+  catch (e) { toast('저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.'); }
+}
+let items = load(KEY_ITEMS);
+let shopping = load(KEY_SHOP);
+const saveItems = () => save(KEY_ITEMS, items);
+const saveShop = () => save(KEY_SHOP, shopping);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ===== 날짜·소비기한 (FR-07, 정책 8.1) ===== */
+function todayKST() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); // YYYY-MM-DD
+}
+function isValidDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+function daysLeft(expiry) {
+  if (!expiry) return null;
+  const toUTC = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((toUTC(expiry) - toUTC(todayKST())) / 86400000);
+}
+function statusOf(item) {
+  const d = daysLeft(item.expiry);
+  if (d === null) return 'none';
+  if (d < 0) return 'over';
+  if (d === 0) return 'today';
+  if (d <= 3) return 'soon';
+  return 'ok';
+}
+function dText(item) {
+  const d = daysLeft(item.expiry);
+  if (d === null) return '소비기한 미등록';
+  if (d > 0) return `${d}일 남음`;
+  if (d === 0) return '오늘까지';
+  return `${-d}일 지남`;
+}
+function badge(item) {
+  if (item.qty <= 0) return `<span class="badge b-zero">재고 없음</span>`;
+  const s = STATUS[statusOf(item)];
+  return `<span class="badge ${s.cls}">${s.label}</span>`;
+}
+
+/* ===== 유틸 ===== */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtNum = n => String(Math.round(n * 1000) / 1000);
+const opts = (list, sel, placeholder) =>
+  (placeholder ? `<option value="">${placeholder}</option>` : '') +
+  list.map(v => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
+const inStock = () => items.filter(i => i.qty > 0);
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+function confirmBox(msg) {
+  const dlg = document.getElementById('confirmDlg');
+  document.getElementById('confirmMsg').textContent = msg;
+  return new Promise(resolve => {
+    const yes = document.getElementById('confirmYes'), no = document.getElementById('confirmNo');
+    const done = v => { yes.onclick = no.onclick = dlg.oncancel = null; dlg.close(); resolve(v); };
+    yes.onclick = () => done(true); no.onclick = () => done(false);
+    dlg.oncancel = e => { e.preventDefault(); done(false); };
+    dlg.showModal();
+  });
+}
+// 정렬: 소비기한 가까운 순, 미등록은 마지막 (FR-10)
+function byExpiry(a, b) {
+  if (!a.expiry && !b.expiry) return a.createdAt.localeCompare(b.createdAt);
+  if (!a.expiry) return 1;
+  if (!b.expiry) return -1;
+  return a.expiry.localeCompare(b.expiry) || a.name.localeCompare(b.name, 'ko');
+}
+
+/* ===== 라우터 ===== */
+const header = document.getElementById('header');
+const view = document.getElementById('view');
+function setHeader(title, back) {
+  header.innerHTML = (back ? `<button class="back" type="button" onclick="history.back()" aria-label="뒤로 가기">‹ 뒤로</button>` : '') + `<h1>${esc(title)}</h1>`;
+}
+function setTab(tab) {
+  document.querySelectorAll('nav.tabs a').forEach(a => {
+    const on = a.dataset.tab === tab;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+function route() {
+  const parts = (location.hash || '#/home').slice(2).split('/');
+  const [page, id, sub] = parts;
+  window.scrollTo(0, 0);
+  if (page === 'fridge') { setTab('fridge'); return renderFridge(); }
+  if (page === 'item' && id === 'new') { setTab('fridge'); return renderForm(null); }
+  if (page === 'item' && id && sub === 'edit') { setTab('fridge'); return renderForm(id); }
+  if (page === 'item' && id) { setTab('fridge'); return renderDetail(id); }
+  if (page === 'shopping') { setTab('shopping'); return renderShopping(); }
+  setTab('home'); renderHome();
+}
+window.addEventListener('hashchange', route);
+
+/* ===== 홈 (FR-08) ===== */
+function itemRow(i) {
+  const loc = `${esc(i.location)} · ${fmtNum(i.qty)}${esc(i.unit)}`;
+  return `<li class="item${i.qty <= 0 ? ' zero' : ''}" tabindex="0" role="link" data-id="${i.id}" aria-label="${esc(i.name)} 상세 보기">
+    <div class="main"><div class="name">${esc(i.name)}</div>
+    <div class="meta">${loc}${i.expiry ? ' · ' + esc(i.expiry) : ''} · ${dText(i)}</div></div>
+    ${badge(i)}</li>`;
+}
+function bindRows() {
+  view.querySelectorAll('.item[data-id]').forEach(el => {
+    const go = () => location.hash = `#/item/${el.dataset.id}`;
+    el.onclick = go;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  });
+}
+function renderHome() {
+  setHeader('우리집 냉장고');
+  const stock = inStock();
+  const soonList = stock.filter(i => ['soon', 'today'].includes(statusOf(i))).sort(byExpiry);
+  const overList = stock.filter(i => statusOf(i) === 'over').sort(byExpiry);
+  const pending = shopping.filter(s => !s.done).length;
+  view.innerHTML = `
+    <div class="stats">
+      <button class="stat" type="button" onclick="location.hash='#/fridge'"><div class="label">보유 식재료</div><div class="num">${stock.length}</div></button>
+      <button class="stat soon" type="button" onclick="document.getElementById('soonCard').scrollIntoView({behavior:'smooth'})"><div class="label">임박(당일 포함)</div><div class="num">${soonList.length}</div></button>
+      <button class="stat over" type="button" onclick="document.getElementById('overCard').scrollIntoView({behavior:'smooth'})"><div class="label">기한 경과</div><div class="num">${overList.length}</div></button>
+    </div>
+    <a class="btn primary block" href="#/item/new" style="margin-bottom:12px;text-decoration:none">+ 식재료 등록</a>
+    ${stock.length === 0 ? `<div class="card empty"><p>아직 등록된 식재료가 없어요.<br>냉장고 속 식재료를 등록해 보세요.</p></div>` : ''}
+    <section class="card" id="soonCard"><h2>소비기한 임박 · 당일</h2>
+      ${soonList.length ? `<ul class="list">${soonList.map(itemRow).join('')}</ul>` : `<div class="empty" style="padding:12px"><p>임박한 식재료가 없어요.</p></div>`}
+    </section>
+    <section class="card" id="overCard"><h2>소비기한 경과</h2>
+      ${overList.length ? `<ul class="list">${overList.map(itemRow).join('')}</ul>` : `<div class="empty" style="padding:12px"><p>기한이 지난 식재료가 없어요.</p></div>`}
+    </section>
+    <section class="card"><h2>장보기</h2>
+      <div class="detail-row"><span>구매 예정</span><a href="#/shopping">${pending}개 보기 ›</a></div>
+    </section>
+    <p class="notice">소비기한 상태는 입력한 날짜 기준의 참고 정보이며, 식재료의 실제 안전성이나 섭취 가능 여부를 판정하지 않습니다.</p>`;
+  bindRows();
+}
+
+/* ===== 냉장고 목록 (FR-02, FR-06, FR-10) ===== */
+const fridgeState = { q: '', cat: '', loc: '', status: '', sort: 'expiry', showZero: false };
+function renderFridge() {
+  setHeader('냉장고');
+  const s = fridgeState;
+  view.innerHTML = `
+    <div class="toolbar">
+      <label class="sr" for="q">식재료명 검색</label>
+      <input id="q" type="search" placeholder="식재료명으로 검색" value="${esc(s.q)}">
+      <div class="row">
+        <div><label class="sr" for="fCat">카테고리 필터</label><select id="fCat">${opts(CATEGORIES, s.cat, '전체 카테고리')}</select></div>
+        <div><label class="sr" for="fLoc">보관 위치 필터</label><select id="fLoc">${opts(LOCATIONS, s.loc, '전체 보관 위치')}</select></div>
+        <div><label class="sr" for="fStatus">소비기한 상태 필터</label><select id="fStatus">
+          <option value="">전체 상태</option>
+          ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${s.status === k ? ' selected' : ''}>${v.label}</option>`).join('')}
+        </select></div>
+        <div><label class="sr" for="fSort">정렬</label><select id="fSort">
+          <option value="expiry"${s.sort === 'expiry' ? ' selected' : ''}>소비기한 가까운 순</option>
+          <option value="recent"${s.sort === 'recent' ? ' selected' : ''}>최근 등록순</option>
+          <option value="name"${s.sort === 'name' ? ' selected' : ''}>이름순</option>
+        </select></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="fZero"${s.showZero ? ' checked' : ''}> 재고 없음 항목도 보기</label>
+    </div>
+    <section class="card" id="listCard"></section>
+    <a class="btn primary fab" href="#/item/new" style="text-decoration:none" aria-label="식재료 등록">+ 등록</a>`;
+  const bind = (id, key, ev = 'change', prop = 'value') =>
+    document.getElementById(id).addEventListener(ev, e => { s[key] = e.target[prop]; drawList(); });
+  bind('q', 'q', 'input'); bind('fCat', 'cat'); bind('fLoc', 'loc'); bind('fStatus', 'status'); bind('fSort', 'sort');
+  bind('fZero', 'showZero', 'change', 'checked');
+  drawList();
+}
+function drawList() {
+  const s = fridgeState, card = document.getElementById('listCard');
+  if (items.length === 0 || (!s.showZero && inStock().length === 0)) {
+    card.innerHTML = `<div class="empty"><p>등록된 식재료가 없어요.</p><a class="btn primary" href="#/item/new" style="text-decoration:none">+ 식재료 등록</a></div>`;
+    return;
+  }
+  const q = s.q.trim().toLowerCase();
+  let list = items.filter(i =>
+    (s.showZero || i.qty > 0) &&
+    (!q || i.name.toLowerCase().includes(q)) &&
+    (!s.cat || i.category === s.cat) &&
+    (!s.loc || i.location === s.loc) &&
+    (!s.status || statusOf(i) === s.status));
+  if (s.sort === 'expiry') list.sort(byExpiry);
+  else if (s.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  else list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  card.innerHTML = list.length
+    ? `<div class="meta" style="font-size:13px;color:var(--muted);margin-bottom:4px">${list.length}개</div><ul class="list">${list.map(itemRow).join('')}</ul>`
+    : `<div class="empty"><p>조건에 맞는 식재료가 없어요.</p></div>`;
+  bindRows();
+}
+
+/* ===== 등록·수정 (FR-01, FR-03, 정책 8.2) ===== */
+function renderForm(id) {
+  const editing = id ? items.find(i => i.id === id) : null;
+  if (id && !editing) return renderNotFound();
+  const v = editing || { name: '', category: '', qty: '', unit: '', location: '', expiry: '' };
+  setHeader(editing ? '식재료 수정' : '식재료 등록', true);
+  const field = (key, label, control, required = true, hint = '') =>
+    `<div class="field" data-field="${key}"><label for="f_${key}">${label}${required ? ' <span class="req" aria-hidden="true">*</span>' : ''}</label>${control}${hint ? `<div class="hint">${hint}</div>` : ''}<div class="err" id="e_${key}" role="alert"></div></div>`;
+  view.innerHTML = `
+    <form class="card" id="itemForm" novalidate>
+      ${field('name', '식재료명', `<input id="f_name" type="text" maxlength="40" value="${esc(v.name)}" placeholder="예: 우유" aria-required="true">`)}
+      ${field('category', '카테고리', `<select id="f_category" aria-required="true">${opts(CATEGORIES, v.category, '카테고리 선택')}</select>`)}
+      <div class="two">
+        ${field('qty', '수량', `<input id="f_qty" type="number" inputmode="decimal" min="0" step="any" value="${v.qty === '' ? '' : fmtNum(v.qty)}" placeholder="예: 2" aria-required="true">`)}
+        ${field('unit', '단위', `<select id="f_unit" aria-required="true">${opts(UNITS, v.unit, '단위 선택')}</select>`)}
+      </div>
+      ${field('location', '보관 위치', `<select id="f_location" aria-required="true">${opts(LOCATIONS, v.location, '보관 위치 선택')}</select>`)}
+      ${field('expiry', '소비기한', `<input id="f_expiry" type="date" value="${esc(v.expiry || '')}">`, false, '모르면 비워 두세요. 제품 표시사항을 확인해 입력해 주세요.')}
+      <button class="btn primary block" type="submit">저장</button>
+    </form>`;
+  document.getElementById('itemForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const val = k => document.getElementById('f_' + k).value.trim();
+    const data = { name: val('name'), category: val('category'), qtyRaw: val('qty'), unit: val('unit'), location: val('location'), expiry: val('expiry') };
+    const errs = {};
+    if (!data.name) errs.name = '식재료명을 입력해 주세요.';
+    if (!data.category) errs.category = '카테고리를 선택해 주세요.';
+    const qty = Number(data.qtyRaw);
+    if (data.qtyRaw === '' || !Number.isFinite(qty)) errs.qty = '수량을 숫자로 입력해 주세요.';
+    else if (!editing && qty <= 0) errs.qty = '수량은 0보다 커야 해요.';
+    else if (editing && qty < 0) errs.qty = '수량은 0 이상이어야 해요.';
+    if (!data.unit) errs.unit = '단위를 선택해 주세요.';
+    if (!data.location) errs.location = '보관 위치를 선택해 주세요.';
+    if (data.expiry && !isValidDate(data.expiry)) errs.expiry = '날짜 형식이 올바르지 않아요. (YYYY-MM-DD)';
+    view.querySelectorAll('.field').forEach(f => {
+      const k = f.dataset.field;
+      f.classList.toggle('invalid', !!errs[k]);
+      document.getElementById('e_' + k).textContent = errs[k] || '';
+    });
+    const first = Object.keys(errs)[0];
+    if (first) { document.getElementById('f_' + first).focus(); return; }
+    const rec = { name: data.name, category: data.category, qty: Math.round(qty * 1000) / 1000, unit: data.unit, location: data.location, expiry: data.expiry || null };
+    if (editing) { Object.assign(editing, rec); saveItems(); toast('수정했어요.'); location.replace(`#/item/${editing.id}`); }
+    else { items.push({ id: uid(), ...rec, createdAt: new Date().toISOString() }); saveItems(); toast('등록했어요.'); location.hash = '#/fridge'; }
+  });
+}
+
+/* ===== 상세 (FR-02, FR-04, FR-05) ===== */
+function renderNotFound() {
+  setHeader('식재료 정보', true);
+  view.innerHTML = `<div class="card empty"><p>식재료를 찾을 수 없어요.</p><a class="btn" href="#/fridge" style="text-decoration:none">냉장고로 이동</a></div>`;
+}
+function renderDetail(id) {
+  const it = items.find(i => i.id === id);
+  if (!it) return renderNotFound();
+  setHeader('식재료 상세', true);
+  const created = new Date(it.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+  view.innerHTML = `
+    <section class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <h2 style="flex:1;margin:0;font-size:20px">${esc(it.name)}</h2>${badge(it)}
+      </div>
+      <div class="detail-row"><span>남은 수량</span><strong id="qtyText">${it.qty > 0 ? fmtNum(it.qty) + esc(it.unit) : '재고 없음'}</strong></div>
+      <div class="detail-row"><span>카테고리</span><span>${esc(it.category)}</span></div>
+      <div class="detail-row"><span>보관 위치</span><span>${esc(it.location)}</span></div>
+      <div class="detail-row"><span>소비기한</span><span>${it.expiry ? esc(it.expiry) : '미등록'}</span></div>
+      <div class="detail-row"><span>소비기한 상태</span><span>${STATUS[statusOf(it)].label} · ${dText(it)}</span></div>
+      <div class="detail-row"><span>등록일</span><span>${created}</span></div>
+    </section>
+    <section class="card">
+      <h2>사용하기</h2>
+      <form id="useForm" novalidate>
+        <div class="field" data-field="use" style="margin-bottom:0">
+          <label for="f_use" class="sr">사용량 (${esc(it.unit)})</label>
+          <div class="use-row">
+            <input id="f_use" type="number" inputmode="decimal" min="0" step="any" placeholder="사용량 (${esc(it.unit)})" ${it.qty <= 0 ? 'disabled' : ''}>
+            <button class="btn primary" type="submit" ${it.qty <= 0 ? 'disabled' : ''}>재고 차감</button>
+          </div>
+          <div class="err" id="e_use" role="alert"></div>
+          ${it.qty <= 0 ? '<div class="hint">재고가 없어요. 수정 화면에서 수량을 다시 입력할 수 있어요.</div>' : ''}
+        </div>
+      </form>
+    </section>
+    <div class="actions">
+      <a class="btn" href="#/item/${it.id}/edit" style="text-decoration:none">수정</a>
+      <button class="btn danger" type="button" id="delBtn">삭제</button>
+    </div>
+    <p class="notice">소비기한 상태는 입력한 날짜 기준의 참고 정보이며, 식재료의 실제 안전성이나 섭취 가능 여부를 판정하지 않습니다.</p>`;
+  document.getElementById('useForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const raw = document.getElementById('f_use').value.trim();
+    const amt = Number(raw);
+    let err = '';
+    if (raw === '' || !Number.isFinite(amt)) err = '사용량을 숫자로 입력해 주세요.';
+    else if (amt <= 0) err = '사용량은 0보다 커야 해요.';
+    else if (amt > it.qty + 1e-9) err = `보유 수량(${fmtNum(it.qty)}${it.unit})보다 많이 사용할 수 없어요.`;
+    const f = view.querySelector('[data-field="use"]');
+    f.classList.toggle('invalid', !!err);
+    document.getElementById('e_use').textContent = err;
+    if (err) return;
+    it.qty = Math.max(0, Math.round((it.qty - amt) * 1000) / 1000);
+    saveItems();
+    toast(it.qty > 0 ? `${fmtNum(amt)}${it.unit} 사용했어요. 남은 수량 ${fmtNum(it.qty)}${it.unit}` : '모두 사용했어요. 재고 없음으로 표시돼요.');
+    renderDetail(id);
+  });
+  document.getElementById('delBtn').addEventListener('click', async () => {
+    if (await confirmBox(`'${it.name}'을(를) 삭제할까요? 삭제하면 되돌릴 수 없어요.`)) {
+      items = items.filter(i => i.id !== id); saveItems(); toast('삭제했어요.'); location.replace('#/fridge');
+    }
+  });
+}
+
+/* ===== 장보기 (FR-09) ===== */
+let editingShopId = null;
+function renderShopping() {
+  setHeader('장보기 목록');
+  const sorted = [...shopping].sort((a, b) => (a.done - b.done) || a.createdAt.localeCompare(b.createdAt));
+  const row = s => {
+    if (s.id === editingShopId) {
+      return `<li class="shop-item" data-id="${s.id}"><form class="shop-add" style="flex:1" data-edit="${s.id}" novalidate>
+        <input class="name-in" name="name" value="${esc(s.name)}" aria-label="식재료명" maxlength="40">
+        <input name="qty" type="number" inputmode="decimal" min="0" step="any" value="${s.qty ?? ''}" aria-label="구매 예정 수량" placeholder="수량">
+        <select name="unit" aria-label="단위">${opts(UNITS, s.unit || '', '단위')}</select>
+        <div class="actions"><button class="btn small primary" type="submit">저장</button><button class="btn small" type="button" data-cancel>취소</button></div>
+        <div class="err" style="grid-column:1/-1;font-size:13px;color:var(--today)" role="alert"></div>
+      </form></li>`;
+    }
+    const amount = s.qty != null ? `${fmtNum(s.qty)}${esc(s.unit || '')}` : (s.unit ? esc(s.unit) : '');
+    return `<li class="shop-item${s.done ? ' done' : ''}" data-id="${s.id}">
+      <input type="checkbox" ${s.done ? 'checked' : ''} aria-label="${esc(s.name)} 구매 완료" data-toggle>
+      <div class="main"><div class="name">${esc(s.name)}</div>${amount ? `<div class="meta" style="font-size:13px;color:var(--muted)">${amount}</div>` : ''}</div>
+      ${s.done ? '<span class="badge b-ok">구매 완료</span>' : ''}
+      <button class="btn small" type="button" data-edit-btn aria-label="${esc(s.name)} 수정">수정</button>
+      <button class="btn small danger" type="button" data-del aria-label="${esc(s.name)} 삭제">삭제</button>
+    </li>`;
+  };
+  view.innerHTML = `
+    <form class="card shop-add" id="shopAdd" novalidate>
+      <input class="name-in" id="s_name" placeholder="구매할 식재료명" aria-label="구매할 식재료명" maxlength="40">
+      <input id="s_qty" type="number" inputmode="decimal" min="0" step="any" placeholder="수량(선택)" aria-label="구매 예정 수량(선택)">
+      <select id="s_unit" aria-label="단위(선택)">${opts(UNITS, '', '단위(선택)')}</select>
+      <button class="btn primary" type="submit">추가</button>
+      <div class="err" id="e_s" style="grid-column:1/-1;font-size:13px;color:var(--today)" role="alert"></div>
+    </form>
+    <section class="card">
+      ${shopping.length ? `<ul class="list">${sorted.map(row).join('')}</ul>` : `<div class="empty"><p>장보기 목록이 비어 있어요.<br>위 입력란에서 구매할 식재료를 추가해 보세요.</p><button class="btn primary" type="button" onclick="document.getElementById('s_name').focus()">+ 장보기 항목 추가</button></div>`}
+    </section>
+    <p class="notice">구매 완료로 체크해도 냉장고 재고에는 자동으로 반영되지 않아요. 필요하면 냉장고에 따로 등록해 주세요.</p>`;
+
+  const parseQty = raw => {
+    if (raw === '') return { qty: null };
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return { err: '수량은 0보다 큰 숫자로 입력해 주세요.' };
+    return { qty: Math.round(n * 1000) / 1000 };
+  };
+  document.getElementById('shopAdd').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = document.getElementById('s_name').value.trim();
+    const q = parseQty(document.getElementById('s_qty').value.trim());
+    const errEl = document.getElementById('e_s');
+    if (!name) { errEl.textContent = '식재료명을 입력해 주세요.'; document.getElementById('s_name').focus(); return; }
+    if (q.err) { errEl.textContent = q.err; return; }
+    shopping.push({ id: uid(), name, qty: q.qty, unit: document.getElementById('s_unit').value || null, done: false, createdAt: new Date().toISOString() });
+    saveShop(); renderShopping(); document.getElementById('s_name').focus();
+  });
+  view.querySelectorAll('.shop-item').forEach(li => {
+    const s = shopping.find(x => x.id === li.dataset.id);
+    const t = li.querySelector('[data-toggle]');
+    if (t) t.onchange = () => { s.done = t.checked; saveShop(); renderShopping(); };
+    const eb = li.querySelector('[data-edit-btn]');
+    if (eb) eb.onclick = () => { editingShopId = s.id; renderShopping(); };
+    const db = li.querySelector('[data-del]');
+    if (db) db.onclick = async () => {
+      if (await confirmBox(`'${s.name}'을(를) 장보기 목록에서 삭제할까요?`)) { shopping = shopping.filter(x => x.id !== s.id); saveShop(); renderShopping(); }
+    };
+    const ef = li.querySelector('form[data-edit]');
+    if (ef) {
+      ef.querySelector('[data-cancel]').onclick = () => { editingShopId = null; renderShopping(); };
+      ef.onsubmit = e => {
+        e.preventDefault();
+        const el = n => ef.elements.namedItem(n);
+        const name = el('name').value.trim(), q = parseQty(el('qty').value.trim()), errEl = ef.querySelector('.err');
+        if (!name) { errEl.textContent = '식재료명을 입력해 주세요.'; return; }
+        if (q.err) { errEl.textContent = q.err; return; }
+        Object.assign(s, { name, qty: q.qty, unit: el('unit').value || null });
+        editingShopId = null; saveShop(); renderShopping();
+      };
+    }
+  });
+}
+
+/* ===== 다른 탭에서 변경 시 동기화 ===== */
+window.addEventListener('storage', e => {
+  if (e.key === KEY_ITEMS) items = load(KEY_ITEMS);
+  if (e.key === KEY_SHOP) shopping = load(KEY_SHOP);
+  route();
+});
+
+route();
+</script>
+</body>
+</html>
