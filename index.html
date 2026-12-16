@@ -94,6 +94,22 @@
   dialog p { margin: 0 0 16px; }
   .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
+  .premium-banner { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; background: linear-gradient(135deg, #eff4ff, #f5f0ff); border-color: #d9e2fb; }
+  .premium-banner .main { flex: 1; min-width: 0; }
+  .premium-banner .title { font-weight: 700; }
+  .premium-banner .meta { font-size: 13px; color: var(--muted); }
+  .b-premium { color: #fff; background: linear-gradient(135deg, #2563eb, #7c3aed); }
+  .price { font-size: 28px; font-weight: 800; margin: 4px 0 2px; }
+  .price small { font-size: 15px; font-weight: 600; color: var(--muted); }
+  .feature { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .feature:last-child { border-bottom: 0; }
+  .feature .ico { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--primary-weak); color: var(--primary); display: grid; place-items: center; font-weight: 700; }
+  .feature .main { flex: 1; }
+  .feature .desc { font-size: 13px; color: var(--muted); }
+  .alert { border-radius: 10px; padding: 12px 14px; font-size: 14px; margin-bottom: 12px; }
+  .alert.err { background: var(--today-bg); color: var(--today); }
+  .alert.ok { background: var(--ok-bg); color: var(--ok); }
+  .alert.info { background: var(--primary-weak); color: var(--primary); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -132,6 +148,11 @@ const STATUS = {
 };
 const KEY_ITEMS = 'fridge.items.v1';
 const KEY_SHOP = 'fridge.shopping.v1';
+const KEY_PREMIUM = 'fridge.premium.v1';
+const KEY_CUSTOMER = 'fridge.customerKey.v1';
+const KEY_PENDING = 'fridge.pendingOrder.v1';
+// 프리미엄 상품 (서버 api/confirm.js 의 PREMIUM_AMOUNT 와 같아야 함)
+const PREMIUM = { name: '우리집 냉장고 프리미엄 30일', amount: 4900, days: 30 };
 
 /* ===== 저장소 (NFR-02) ===== */
 function load(key) {
@@ -238,6 +259,7 @@ function route() {
   if (page === 'item' && id && sub === 'edit') { setTab('fridge'); return renderForm(id); }
   if (page === 'item' && id) { setTab('fridge'); return renderDetail(id); }
   if (page === 'shopping') { setTab('shopping'); return renderShopping(); }
+  if (page === 'premium') { setTab('home'); return renderPremium(); }
   setTab('home'); renderHome();
 }
 window.addEventListener('hashchange', route);
@@ -270,6 +292,7 @@ function renderHome() {
       <button class="stat over" type="button" onclick="document.getElementById('overCard').scrollIntoView({behavior:'smooth'})"><div class="label">기한 경과</div><div class="num">${overList.length}</div></button>
     </div>
     <a class="btn primary block" href="#/item/new" style="margin-bottom:12px;text-decoration:none">+ 식재료 등록</a>
+    ${premiumBanner()}
     ${stock.length === 0 ? `<div class="card empty"><p>아직 등록된 식재료가 없어요.<br>냉장고 속 식재료를 등록해 보세요.</p></div>` : ''}
     <section class="card" id="soonCard"><h2>소비기한 임박 · 당일</h2>
       ${soonList.length ? `<ul class="list">${soonList.map(itemRow).join('')}</ul>` : `<div class="empty" style="padding:12px"><p>임박한 식재료가 없어요.</p></div>`}
@@ -529,14 +552,174 @@ function renderShopping() {
   });
 }
 
+/* ===== 프리미엄 이용권 결제 (토스페이먼츠 결제창 SDK v2) ===== */
+// 흐름: 결제 버튼 → 토스 결제창 → successUrl/failUrl 로 돌아옴 → /api/confirm(서버)에서 승인 → 이용권 저장
+function loadPremium() {
+  try { const v = JSON.parse(localStorage.getItem(KEY_PREMIUM)); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
+  catch (e) { return null; }
+}
+let premium = loadPremium();
+const isPremium = () => !!(premium && premium.expiresAt && new Date(premium.expiresAt) > new Date());
+const fmtDate = iso => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+const won = n => Number(n).toLocaleString('ko-KR') + '원';
+let payNotice = null; // 결제 후 돌아왔을 때 프리미엄 화면 상단에 한 번 보여 줄 안내
+
+function premiumBanner() {
+  if (isPremium()) {
+    return `<a class="card premium-banner" href="#/premium"><div class="main"><div class="title">프리미엄 이용 중</div><div class="meta">${fmtDate(premium.expiresAt)}까지</div></div><span class="badge b-premium">PREMIUM</span></a>`;
+  }
+  return `<a class="card premium-banner" href="#/premium"><div class="main"><div class="title">프리미엄 시작하기</div><div class="meta">${PREMIUM.days}일 ${won(PREMIUM.amount)} · AI 레시피 추천, 소비기한 알림 등</div></div><span aria-hidden="true">›</span></a>`;
+}
+
+// 구매자 식별용 임의 키 (개인정보 아님). 토스 규칙: 영문·숫자·-_=.@ 2~50자
+function customerKey() {
+  let k = localStorage.getItem(KEY_CUSTOMER);
+  if (!k || !/^[A-Za-z0-9\-_=.@]{2,50}$/.test(k)) {
+    k = 'cust-' + (crypto.randomUUID ? crypto.randomUUID() : uid() + uid());
+    localStorage.setItem(KEY_CUSTOMER, k);
+  }
+  return k;
+}
+
+// 클라이언트 키는 코드에 적지 않고 서버(Vercel 환경변수)에서 받아 옴
+let tossConfig = null;
+async function getTossConfig() {
+  if (tossConfig) return tossConfig;
+  let res;
+  try { res = await fetch('/api/config', { cache: 'no-store' }); }
+  catch (e) { throw new Error('결제 서버에 연결하지 못했어요.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.clientKey) throw new Error(data.message || '결제 설정을 불러오지 못했어요.');
+  return (tossConfig = data);
+}
+let sdkPromise = null;
+function loadTossSdk() {
+  if (window.TossPayments) return Promise.resolve();
+  if (!sdkPromise) {
+    sdkPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://js.tosspayments.com/v2/standard';
+      s.onload = resolve;
+      s.onerror = () => { sdkPromise = null; s.remove(); reject(new Error('결제 모듈을 불러오지 못했어요. 네트워크를 확인해 주세요.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return sdkPromise;
+}
+
+function renderPremium() {
+  setHeader('프리미엄', true);
+  const active = isPremium();
+  const notice = payNotice; payNotice = null;
+  const features = [
+    ['AI', 'AI 레시피 추천', '보유 식재료로 만들 수 있는 요리를 추천해요.'],
+    ['알림', '소비기한 알림', '임박한 식재료를 알림으로 알려 드려요.'],
+    ['공유', '가족 냉장고 공유', '가족과 같은 냉장고를 함께 관리해요.'],
+  ];
+  view.innerHTML = `
+    ${notice ? `<div class="alert ${notice.type}" role="status">${esc(notice.text)}</div>` : ''}
+    <section class="card">
+      <div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">${esc(PREMIUM.name)}</h2>${active ? '<span class="badge b-premium">이용 중</span>' : ''}</div>
+      <div class="price">${won(PREMIUM.amount)} <small>/ ${PREMIUM.days}일</small></div>
+      <div style="font-size:13px;color:var(--muted)">자동으로 갱신되지 않는 1회 결제 이용권이에요.</div>
+    </section>
+    ${active ? `<section class="card"><h2>내 이용권</h2>
+      <div class="detail-row"><span>이용 기간</span><span>${fmtDate(premium.expiresAt)}까지</span></div>
+      <div class="detail-row"><span>최근 결제</span><span>${fmtDate(premium.approvedAt)} · ${won(premium.amount)}</span></div>
+      <div class="detail-row"><span>결제 수단</span><span>${esc(premium.method || '-')}</span></div>
+      ${premium.receiptUrl ? `<div class="detail-row"><span>영수증</span><a href="${esc(premium.receiptUrl)}" target="_blank" rel="noopener">보기 ›</a></div>` : ''}
+    </section>` : ''}
+    <section class="card"><h2>프리미엄 혜택</h2>
+      ${features.map(([i, t, d]) => `<div class="feature"><div class="ico" aria-hidden="true" style="font-size:11px">${i}</div><div class="main"><div style="font-weight:600">${t} <span class="badge b-none">출시 예정</span></div><div class="desc">${d}</div></div></div>`).join('')}
+    </section>
+    <button class="btn primary block" type="button" id="payBtn">${active ? `${PREMIUM.days}일 연장하기 · ${won(PREMIUM.amount)}` : `${won(PREMIUM.amount)} 결제하기`}</button>
+    <div class="err" id="payErr" role="alert" style="font-size:13px;color:var(--today);margin-top:8px"></div>
+    <p class="notice" id="payNote">결제는 토스페이먼츠 결제창에서 진행돼요. 카드 정보는 이 앱에 저장되지 않아요.</p>
+    <p class="notice">이용권 정보는 이 브라우저에만 저장돼요. 다른 기기나 브라우저에서는 프리미엄 상태가 보이지 않아요.</p>`;
+  document.getElementById('payBtn').addEventListener('click', startPremiumPayment);
+  getTossConfig().then(c => {
+    const n = document.getElementById('payNote');
+    if (n && c.clientKey.startsWith('test_')) n.textContent = '테스트 모드예요. 결제해도 실제 금액이 청구되지 않아요.';
+  }).catch(() => {});
+}
+
+async function startPremiumPayment() {
+  const btn = document.getElementById('payBtn'), errEl = document.getElementById('payErr');
+  btn.disabled = true; errEl.textContent = '';
+  try {
+    const [cfg] = await Promise.all([getTossConfig(), loadTossSdk()]);
+    const orderId = 'premium-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    sessionStorage.setItem(KEY_PENDING, JSON.stringify({ orderId, amount: PREMIUM.amount }));
+    const base = location.origin + location.pathname;
+    const payment = TossPayments(cfg.clientKey).payment({ customerKey: customerKey() });
+    await payment.requestPayment({
+      method: 'CARD',
+      amount: { currency: 'KRW', value: PREMIUM.amount },
+      orderId,
+      orderName: PREMIUM.name,
+      successUrl: base + '?pay=success',
+      failUrl: base + '?pay=fail',
+    });
+  } catch (e) {
+    errEl.textContent = e && e.code === 'USER_CANCEL' ? '결제를 취소했어요.' : ((e && e.message) || '결제를 시작하지 못했어요.');
+    btn.disabled = false;
+  }
+}
+
+// 결제창에서 돌아왔을 때 처리. 처리했으면 true
+async function handlePaymentReturn() {
+  const p = new URLSearchParams(location.search);
+  const kind = p.get('pay');
+  if (kind !== 'success' && kind !== 'fail') return false;
+  history.replaceState(null, '', location.pathname + '#/premium'); // 새로고침해도 다시 승인하지 않도록 주소 정리
+  if (kind === 'fail') {
+    sessionStorage.removeItem(KEY_PENDING);
+    payNotice = { type: 'err', text: p.get('code') === 'PAY_PROCESS_CANCELED' ? '결제를 취소했어요.' : `결제에 실패했어요. ${p.get('message') || ''}`.trim() };
+    return true;
+  }
+  const paymentKey = p.get('paymentKey'), orderId = p.get('orderId'), amount = Number(p.get('amount'));
+  let pending = null;
+  try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch (e) {}
+  if (!paymentKey || !orderId || !pending || pending.orderId !== orderId || pending.amount !== amount) {
+    payNotice = { type: 'err', text: '결제 정보가 주문과 일치하지 않아 승인하지 않았어요.' };
+    return true;
+  }
+  setHeader('프리미엄'); setTab('home');
+  view.innerHTML = `<div class="card empty"><p>결제를 확인하고 있어요…</p></div>`;
+  try {
+    const res = await fetch('/api/confirm', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentKey, orderId, amount }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || '결제 승인에 실패했어요.');
+    sessionStorage.removeItem(KEY_PENDING);
+    const from = isPremium() ? new Date(premium.expiresAt) : new Date(); // 이용 중이면 만료일부터 연장
+    premium = {
+      orderId: data.orderId,
+      amount: data.totalAmount,
+      method: data.method,
+      approvedAt: data.approvedAt || new Date().toISOString(),
+      expiresAt: new Date(from.getTime() + PREMIUM.days * 86400000).toISOString(),
+      receiptUrl: /^https:\/\//.test(data.receiptUrl || '') ? data.receiptUrl : null,
+    };
+    localStorage.setItem(KEY_PREMIUM, JSON.stringify(premium));
+    payNotice = { type: 'ok', text: `결제가 완료됐어요. ${fmtDate(premium.expiresAt)}까지 프리미엄을 이용할 수 있어요.` };
+  } catch (e) {
+    payNotice = { type: 'err', text: e.message || '결제 승인에 실패했어요.' };
+  }
+  return true;
+}
+
 /* ===== 다른 탭에서 변경 시 동기화 ===== */
 window.addEventListener('storage', e => {
   if (e.key === KEY_ITEMS) items = load(KEY_ITEMS);
   if (e.key === KEY_SHOP) shopping = load(KEY_SHOP);
+  if (e.key === KEY_PREMIUM) premium = loadPremium();
   route();
 });
 
-route();
+handlePaymentReturn().then(() => route(), () => route());
 </script>
 </body>
 </html>
